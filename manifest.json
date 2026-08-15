@@ -3,7 +3,7 @@
   "name": "Trustpilot Lookup",
   "version": "1.2",
   "description": "Check a site's Trustpilot rating on demand in Firefox or Chromium based browsers.",
-  "permissions": ["activeTab", "storage", "tabs", "contextMenus"],
+  "permissions": ["activeTab", "storage", "tabs", "contextMenus", "scripting"],
   "host_permissions": ["https://*.trustpilot.com/*"],
   "browser_specific_settings": {
     "gecko": {

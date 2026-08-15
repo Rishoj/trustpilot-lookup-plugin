@@ -1,4 +1,4 @@
-import { getBaseDomain, updateBadge, getRatingColor, DEFAULT_CACHE_TTL_HOURS } from './utils.js';
+import { getBaseDomain, updateBadge, getRatingColor } from './utils.js';
 
 const TRUSTPILOT_ORIGIN = 'https://*.trustpilot.com/*';
 
@@ -47,63 +47,35 @@ async function init() {
   fetchTrustpilotData(baseDomain, url.hostname);
 }
 
-async function getCacheTtl() {
-  const settings = await chrome.storage.local.get({ cacheTtlHours: DEFAULT_CACHE_TTL_HOURS });
-  return settings.cacheTtlHours * 60 * 60 * 1000;
-}
-
 async function fetchTrustpilotData(domain, originalHostname) {
   const loadingEl = document.getElementById('loading');
-  loadingEl.textContent = `Checking ${domain}...`;
 
-  // 1. Check Cache
-  const cache = await chrome.storage.local.get(domain);
-  const cacheTtl = await getCacheTtl();
-  if (cache[domain] && (Date.now() - cache[domain].timestamp < cacheTtl)) {
-    const cachedData = cache[domain].data;
-    updateBadge(cachedData.score.toString(), currentTabId);
-    renderUI(cachedData, domain);
-    return;
-  }
-
-  // 2. Fetch Live Data
   const settings = await chrome.storage.local.get({ locale: 'www.trustpilot.com' });
   const tpUrl = `https://${settings.locale}/review/${domain}`;
 
-  try {
-    const response = await fetch(tpUrl);
-    if (!response.ok) throw new Error('Not found');
+  loadingEl.textContent = `Checking ${domain}... If Trustpilot shows a security check, a popup window may open briefly.`;
 
-    const html = await response.text();
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
+  const result = await chrome.runtime.sendMessage({
+    type: 'GET_TRUSTPILOT_DATA',
+    domain,
+    originalHostname,
+    tpUrl
+  });
 
-    const jsonData = JSON.parse(doc.getElementById('__NEXT_DATA__').textContent);
-    const businessUnit = jsonData.props.pageProps.businessUnit;
-
-    const data = {
-      name: businessUnit.displayName,
-      score: businessUnit.trustScore,
-      stars: businessUnit.stars,
-      reviews: businessUnit.numberOfReviews,
-      url: tpUrl
-    };
-
-    // Save to Cache
-    await chrome.storage.local.set({ [domain]: { data, timestamp: Date.now() } });
-
-    updateBadge(data.score.toString(), currentTabId); // <-- Update badge on live fetch
+  if (result?.data) {
+    const data = result.data;
+    updateBadge(data.score.toString(), currentTabId);
     renderUI(data, domain);
+    return;
+  }
 
-  } catch (e) {
-    loadingEl.textContent = `No profile for: ${domain}.`;
-    if (domain !== originalHostname) {
-      const retryBtn = document.createElement('button');
-      retryBtn.textContent = `Try specific: ${originalHostname}`;
-      retryBtn.style.marginTop = "10px";
-      retryBtn.onclick = () => fetchTrustpilotData(originalHostname, originalHostname);
-      loadingEl.appendChild(retryBtn);
-    }
+  loadingEl.textContent = `No Trustpilot page found for: ${domain}.`;
+  if (domain !== originalHostname) {
+    const retryBtn = document.createElement('button');
+    retryBtn.textContent = `Try specific: ${originalHostname}`;
+    retryBtn.style.marginTop = "10px";
+    retryBtn.onclick = () => fetchTrustpilotData(originalHostname, originalHostname);
+    loadingEl.appendChild(retryBtn);
   }
 }
 
